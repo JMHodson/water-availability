@@ -1,0 +1,9 @@
+{
+  "_note": "Placeholder column names. Run `python -m wa.cli ca-inspect <file>` and replace these with the real column names for that year's eAR file.",
+  "pwsid": "PWSID",
+  "max_day": [
+    {"value": "<groundwater max-day amount column>", "unit": "<unit column name, or MGD>"},
+    {"value": "<surface water max-day amount column>", "unit": "<unit column name, or MGD>"},
+    {"value": "<purchased water max-day amount column>", "unit": "<unit column name, or MGD>"}
+  ]
+}

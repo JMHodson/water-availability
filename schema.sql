@@ -1,0 +1,137 @@
+-- Water-Availability database schema (SQLite)
+-- Every number carries its source, the period it describes, and when it was retrieved.
+
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS sources (
+    source_id     TEXT PRIMARY KEY,          -- e.g. 'nj_deficit_surplus'
+    state         TEXT NOT NULL,             -- two-letter code, 'US' for national
+    name          TEXT NOT NULL,
+    url           TEXT,
+    method        TEXT,                      -- A..F, see docs/sources.md
+    cadence       TEXT,
+    notes         TEXT
+);
+
+-- Master list of public water systems, from EPA SDWIS (via ECHO downloads).
+CREATE TABLE IF NOT EXISTS systems (
+    pwsid               TEXT PRIMARY KEY,    -- federal form: two-letter state + 7 digits, e.g. NJ0906001
+    name                TEXT,
+    state               TEXT,
+    pws_type            TEXT,                -- CWS, NTNCWS, TNCWS
+    activity            TEXT,                -- A = active
+    population_served   INTEGER,
+    primary_source      TEXT,                -- GW, SW, GWP, SWP, ...
+    owner_type          TEXT,
+    county              TEXT,
+    sdwis_as_of         TEXT
+);
+
+-- Capacity observations. One row per facility (or system total) per source per as-of date.
+CREATE TABLE IF NOT EXISTS capacity_obs (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    pwsid           TEXT,                    -- may be NULL until crosswalked (see id_crosswalk)
+    state_id        TEXT,                    -- the identifier the source itself uses
+    facility        TEXT,                    -- plant/source name, or '__system__' for a system total
+    metric          TEXT NOT NULL CHECK (metric IN (
+                        'firm_capacity',      -- capacity with largest unit out of service (NJ)
+                        'permitted_capacity', -- capacity in the state permit/approval (NC)
+                        'design_capacity',    -- engineering design capacity
+                        'source_capacity'     -- well/intake capability, not treatment
+                    )),
+    value_mgd       REAL NOT NULL,
+    as_of           TEXT,                    -- date the source says the figure applies
+    source_id       TEXT NOT NULL REFERENCES sources(source_id),
+    source_url      TEXT,
+    retrieved_at    TEXT NOT NULL
+);
+
+-- Demand observations.
+CREATE TABLE IF NOT EXISTS demand_obs (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    pwsid           TEXT,
+    state_id        TEXT,
+    facility        TEXT,
+    metric          TEXT NOT NULL CHECK (metric IN (
+                        'max_day',            -- single highest day
+                        'peak_month_avg_day', -- average day of the highest month (NJ 'current peak')
+                        'committed_peak',     -- approved but unbuilt demand (NJ)
+                        'avg_day'             -- annual average day
+                    )),
+    value_mgd       REAL NOT NULL,
+    period          TEXT,                    -- 'YYYY' or 'YYYY-MM' the figure describes
+    source_id       TEXT NOT NULL REFERENCES sources(source_id),
+    source_url      TEXT,
+    retrieved_at    TEXT NOT NULL
+);
+
+-- Maps state-specific identifiers (e.g. NY DEC program IDs) to federal PWSIDs.
+CREATE TABLE IF NOT EXISTS id_crosswalk (
+    state           TEXT NOT NULL,
+    state_id        TEXT NOT NULL,
+    pwsid           TEXT NOT NULL,
+    method          TEXT NOT NULL,           -- 'format', 'name_county', 'manual'
+    confidence      REAL NOT NULL,           -- 0..1
+    PRIMARY KEY (state, state_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_cap_pwsid ON capacity_obs(pwsid);
+CREATE INDEX IF NOT EXISTS ix_dem_pwsid ON demand_obs(pwsid);
+
+-- System-level capacity: total of facility rows from the most recent as_of per source,
+-- preferring firm > permitted > design capacity. Source capability is kept separate.
+DROP VIEW IF EXISTS system_capacity;
+CREATE VIEW system_capacity AS
+WITH ranked AS (
+    SELECT pwsid, metric, source_id, as_of, value_mgd, facility,
+           CASE metric WHEN 'firm_capacity' THEN 1 WHEN 'permitted_capacity' THEN 2
+                       WHEN 'design_capacity' THEN 3 ELSE 9 END AS pref
+    FROM capacity_obs
+    WHERE pwsid IS NOT NULL AND metric <> 'source_capacity'
+),
+latest AS (
+    SELECT pwsid, metric, source_id, MAX(COALESCE(as_of, '')) AS as_of, MIN(pref) AS pref
+    FROM ranked GROUP BY pwsid, metric, source_id
+),
+totals AS (
+    SELECT r.pwsid, r.metric, r.source_id, r.as_of, r.pref,
+           CASE WHEN SUM(r.facility = '__system__') > 0
+                THEN MAX(CASE WHEN r.facility = '__system__' THEN r.value_mgd END)
+                ELSE SUM(r.value_mgd) END AS capacity_mgd
+    FROM ranked r JOIN latest l
+      ON r.pwsid = l.pwsid AND r.metric = l.metric AND r.source_id = l.source_id
+     AND COALESCE(r.as_of, '') = l.as_of
+    GROUP BY r.pwsid, r.metric, r.source_id, r.as_of, r.pref
+)
+SELECT pwsid, metric, source_id, as_of, capacity_mgd
+FROM totals t
+WHERE pref = (SELECT MIN(pref) FROM totals t2 WHERE t2.pwsid = t.pwsid);
+
+-- System-level peak demand: most recent period, preferring true max day over peak-month average.
+DROP VIEW IF EXISTS system_peak;
+CREATE VIEW system_peak AS
+WITH sys AS (
+    SELECT pwsid, metric, source_id, period, SUM(value_mgd) AS value_mgd,
+           CASE metric WHEN 'max_day' THEN 1 WHEN 'peak_month_avg_day' THEN 2 ELSE 9 END AS pref
+    FROM demand_obs
+    WHERE pwsid IS NOT NULL AND metric IN ('max_day', 'peak_month_avg_day')
+      AND (facility IS NULL OR facility = '__system__')
+    GROUP BY pwsid, metric, source_id, period
+)
+SELECT pwsid, metric, source_id, period, value_mgd AS peak_mgd
+FROM sys s
+WHERE pref = (SELECT MIN(pref) FROM sys s2 WHERE s2.pwsid = s.pwsid)
+  AND COALESCE(period, '') = (SELECT MAX(COALESCE(period, '')) FROM sys s3
+                              WHERE s3.pwsid = s.pwsid AND s3.pref = s.pref);
+
+-- The headline table: capacity vs. peak for each system that has both.
+DROP VIEW IF EXISTS headroom;
+CREATE VIEW headroom AS
+SELECT s.pwsid, s.name, s.state, s.county, s.population_served, s.primary_source,
+       c.capacity_mgd, c.metric AS capacity_metric, c.source_id AS capacity_source, c.as_of AS capacity_as_of,
+       p.peak_mgd, p.metric AS peak_metric, p.source_id AS peak_source, p.period AS peak_period,
+       ROUND(p.peak_mgd / NULLIF(c.capacity_mgd, 0), 3) AS peak_to_capacity,
+       ROUND(c.capacity_mgd - p.peak_mgd, 3) AS headroom_mgd
+FROM systems s
+JOIN system_capacity c ON c.pwsid = s.pwsid
+JOIN system_peak p ON p.pwsid = s.pwsid;

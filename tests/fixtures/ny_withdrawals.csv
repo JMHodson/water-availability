@@ -1,0 +1,4 @@
+Program ID,Facility Name,Town,County,DEC Region,Withdrawal Category,Withdrawal Type,Reporting Year,Average Day Withdrawal (MGD),Maximum Day Withdrawal (MGD),Latitude,Longitude,Georeference
+WWR0000012,Bolton Point Municipal Water System,Lansing,Tompkins,7,Public Water Supply,Surface,2024,1.008,1.6,42.5,-76.5,POINT (-76.5 42.5)
+WWR0000012,Bolton Point Municipal Water System,Lansing,Tompkins,7,Public Water Supply,Surface,2023,1.1,1.7,42.5,-76.5,POINT (-76.5 42.5)
+WWR0009999,Acme Plastics,Elmira,Chemung,8,Industrial,Ground,2024,0.3,0.5,42.1,-76.8,POINT (-76.8 42.1)

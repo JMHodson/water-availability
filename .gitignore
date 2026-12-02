@@ -1,0 +1,6 @@
+.cache/
+out/
+*.sqlite
+__pycache__/
+.pytest_cache/
+data/raw/

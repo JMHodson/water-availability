@@ -1,0 +1,40 @@
+name: collect
+
+# Runs the pilot collectors on GitHub's servers (which can reach state websites)
+# and attaches the database and CSV exports to the run as downloadable artifacts.
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Max systems per state (blank = all). Use 20 for a quick test."
+        required: false
+      nc_year:
+        description: "NC Local Water Supply Plan year"
+        default: "2025"
+  schedule:
+    - cron: "17 9 3 1,4,7,10 *"   # quarterly, 3rd of Jan/Apr/Jul/Oct
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+      - name: Build pilot database
+        env:
+          WA_USER_AGENT: ${{ vars.WA_USER_AGENT || 'Water-Availability research crawler' }}
+        run: |
+          LIMIT="${{ github.event.inputs.limit }}"
+          python -m wa.cli pilot --nc-year "${{ github.event.inputs.nc_year || '2025' }}" ${LIMIT:+--limit $LIMIT}
+          python -m wa.cli export
+      - uses: actions/upload-artifact@v4
+        with:
+          name: water-availability-${{ github.run_number }}
+          path: |
+            water_availability.sqlite
+            out/
+          retention-days: 90

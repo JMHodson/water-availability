@@ -1,0 +1,101 @@
+"""North Carolina: DEQ Local Water Supply Plans (LWSP).
+
+One report per system per year:
+  https://www.ncwater.org/wudc/app/lwsp/report.php?pwsid=03-63-020&year=2025
+
+Parsed tables (located by header text, not position, so layout shifts are survivable):
+  * Monthly Withdrawals & Purchases: 'Average Daily Use (MGD)' / 'Max Day Use (MGD)'
+    in three month groups. The system's annual max day = the largest monthly max day.
+  * Water treatment plants: any table with a 'Permitted Capacity' header; one row per plant.
+    Groundwater-only systems (e.g. Aberdeen) have no plant table, so they get peak but no
+    treatment capacity here.
+"""
+
+from __future__ import annotations
+
+import re
+
+from bs4 import BeautifulSoup
+
+from .. import db
+from ..util import fetch, nc_local, num
+
+URL = "https://www.ncwater.org/wudc/app/lwsp/report.php?pwsid={id}&year={year}"
+SOURCE_ID = "nc_lwsp"
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def _cells(tr):
+    return [" ".join(c.get_text(" ").split()) for c in tr.find_all(["td", "th"])]
+
+
+def parse(html: str, year: int) -> dict:
+    soup = BeautifulSoup(html, "lxml")
+    out = {"monthly_max_day": {}, "monthly_avg_day": {}, "plants": []}
+    for table in soup.find_all("table"):
+        rows = [_cells(tr) for tr in table.find_all("tr")]
+        if not rows:
+            continue
+        header = " ".join(" ".join(r) for r in rows[:2]).lower()
+
+        if "max day use" in header:
+            # rows like: Jan | 0.9425 | 1.2000 | May | 1.8404 | 2.7160 | Sep | ...
+            for r in rows:
+                i = 0
+                while i < len(r):
+                    m = r[i][:3].title()
+                    if m in MONTHS and i + 2 < len(r):
+                        avg, mx = num(r[i + 1]), num(r[i + 2])
+                        if avg is not None:
+                            out["monthly_avg_day"][m] = avg
+                        if mx is not None:
+                            out["monthly_max_day"][m] = mx
+                        i += 3
+                    else:
+                        i += 1
+
+        elif "permitted capacity" in header:
+            hdr_row = next(r for r in rows if any("permitted capacity" in c.lower() for c in r))
+            idx = next(i for i, c in enumerate(hdr_row) if "permitted capacity" in c.lower())
+            name_idx = 0
+            for r in rows[rows.index(hdr_row) + 1:]:
+                if len(r) > idx and num(r[idx]) is not None:
+                    out["plants"].append({"name": r[name_idx] or f"plant_{len(out['plants']) + 1}",
+                                          "permitted_mgd": num(r[idx])})
+    mx = out["monthly_max_day"]
+    out["annual_max_day"] = max(mx.values()) if mx else None
+    out["annual_max_month"] = max(mx, key=mx.get) if mx else None
+    out["year"] = year
+    return out
+
+
+def run(con, *, year: int, refresh=False, limit: int | None = None) -> dict:
+    """Year = LWSP report year (data describe the prior calendar year in most plans)."""
+    ids = [r["pwsid"] for r in con.execute(
+        "SELECT pwsid FROM systems WHERE state='NC' ORDER BY population_served DESC")]
+    if limit:
+        ids = ids[:limit]
+    db.clear_source(con, SOURCE_ID)
+    stats = {"systems": len(ids), "reports": 0, "peak": 0, "plants": 0}
+    for fed in ids:
+        local = nc_local(fed)
+        url = URL.format(id=local, year=year)
+        html = fetch(url, refresh=refresh)
+        if not html or "Max Day Use" not in html:
+            continue
+        rec = parse(html, year)
+        stats["reports"] += 1
+        common = dict(source_id=SOURCE_ID, pwsid=fed, state_id=local, source_url=url)
+        if rec["annual_max_day"] is not None:
+            db.add_demand(con, metric="max_day", value_mgd=rec["annual_max_day"],
+                          period=str(year), **common)
+            stats["peak"] += 1
+        for p in rec["plants"]:
+            db.add_capacity(con, metric="permitted_capacity", value_mgd=p["permitted_mgd"],
+                            facility=p["name"], as_of=str(year), **common)
+            stats["plants"] += 1
+    con.commit()
+    return stats
+
+
+_ = re  # kept for future pattern-based fallbacks
