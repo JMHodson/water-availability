@@ -80,7 +80,10 @@ def has_plan(html: str | None) -> bool:
     if not html:
         return False
     text = " ".join(BeautifulSoup(html, "lxml").get_text(" ").split()).lower()
-    return bool(re.search(r"max\.?\s*day\s*use", text))
+    if not re.search(r"max\.?\s*day\s*use", text):
+        return False
+    # an empty plan template shows the headers with no figures
+    return parse(html, 0)["annual_max_day"] is not None
 
 
 def run(con, *, year: int, refresh=False, limit: int | None = None, lookback: int = 2) -> dict:
