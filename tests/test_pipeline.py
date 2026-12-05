@@ -188,3 +188,11 @@ def test_indiana_summarize_and_crosswalk(tmp_path):
     con.execute("INSERT INTO systems(pwsid, name, state, county) VALUES ('IN5201003','BERNE WATER DEPT','IN','Adams')")
     assert indiana.crosswalk(con, cap) == 1
     assert con.execute("SELECT pwsid FROM id_crosswalk WHERE state='IN'").fetchone()[0] == "IN5201002"
+
+
+def test_pa_load_dedupes_and_ids():
+    from wa.collectors import pa
+    df = pa.load((FIX / "pa_wuds.csv").read_text())
+    assert len(df) == 2
+    row = df[df.pwsid == "PA3060067"].iloc[0]
+    assert row.peak_gpd == 1236870
