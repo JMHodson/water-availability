@@ -100,3 +100,13 @@ def test_ny_crosswalk(con):
     assert ny.crosswalk(con, fac) == 1
     row = con.execute("SELECT pwsid, confidence FROM id_crosswalk").fetchone()
     assert row[0] == "NY5403410" and row[1] >= 0.8
+
+
+def test_nc_falls_back_past_draft_year(con, monkeypatch):
+    con.execute("INSERT INTO systems(pwsid,name,state,population_served) VALUES ('NC0392010','RALEIGH','NC',600000)")
+    pages = {"2025": (FX / "nc_draft.html").read_text(), "2024": (FX / "nc_lwsp.html").read_text()}
+    monkeypatch.setattr(nc, "fetch", lambda url, **k: pages.get(url.rsplit("=", 1)[1]))
+    stats = nc.run(con, year=2025)
+    assert stats["by_year"] == {2024: 1}
+    row = con.execute("SELECT period FROM demand_obs WHERE pwsid='NC0392010'").fetchone()
+    assert row[0] == "2024"

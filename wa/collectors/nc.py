@@ -69,30 +69,42 @@ def parse(html: str, year: int) -> dict:
     return out
 
 
-def run(con, *, year: int, refresh=False, limit: int | None = None) -> dict:
-    """Year = LWSP report year (data describe the prior calendar year in most plans)."""
+def has_plan(html: str | None) -> bool:
+    """True if the page carries a finished plan. Draft plans show only the header
+    and a 'draft' note, with no withdrawal table."""
+    return bool(html) and "Max Day Use" in html
+
+
+def run(con, *, year: int, refresh=False, limit: int | None = None, lookback: int = 2) -> dict:
+    """Year = newest LWSP report year to try. If a system's plan for that year is
+    missing or still a draft, fall back up to `lookback` earlier years."""
     ids = [r["pwsid"] for r in con.execute(
         "SELECT pwsid FROM systems WHERE state='NC' ORDER BY population_served DESC")]
     if limit:
         ids = ids[:limit]
     db.clear_source(con, SOURCE_ID)
-    stats = {"systems": len(ids), "reports": 0, "peak": 0, "plants": 0}
+    stats = {"systems": len(ids), "reports": 0, "peak": 0, "plants": 0, "by_year": {}}
     for fed in ids:
         local = nc_local(fed)
-        url = URL.format(id=local, year=year)
-        html = fetch(url, refresh=refresh)
-        if not html or "Max Day Use" not in html:
+        for y in range(year, year - lookback - 1, -1):
+            url = URL.format(id=local, year=y)
+            html = fetch(url, refresh=refresh)
+            if has_plan(html):
+                break
+        else:
             continue
-        rec = parse(html, year)
+        stats["by_year"][y] = stats["by_year"].get(y, 0) + 1
+        year_found = y
+        rec = parse(html, year_found)
         stats["reports"] += 1
         common = dict(source_id=SOURCE_ID, pwsid=fed, state_id=local, source_url=url)
         if rec["annual_max_day"] is not None:
             db.add_demand(con, metric="max_day", value_mgd=rec["annual_max_day"],
-                          period=str(year), **common)
+                          period=str(year_found), **common)
             stats["peak"] += 1
         for p in rec["plants"]:
             db.add_capacity(con, metric="permitted_capacity", value_mgd=p["permitted_mgd"],
-                            facility=p["name"], as_of=str(year), **common)
+                            facility=p["name"], as_of=str(year_found), **common)
             stats["plants"] += 1
     con.commit()
     return stats
