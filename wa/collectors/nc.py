@@ -72,7 +72,10 @@ def parse(html: str, year: int) -> dict:
 def has_plan(html: str | None) -> bool:
     """True if the page carries a finished plan. Draft plans show only the header
     and a 'draft' note, with no withdrawal table."""
-    return bool(html) and "Max Day Use" in html
+    if not html:
+        return False
+    text = " ".join(BeautifulSoup(html, "lxml").get_text(" ").split()).lower()
+    return bool(re.search(r"max\.?\s*day\s*use", text))
 
 
 def run(con, *, year: int, refresh=False, limit: int | None = None, lookback: int = 2) -> dict:
@@ -94,9 +97,11 @@ def run(con, *, year: int, refresh=False, limit: int | None = None, lookback: in
         else:
             if len(stats.setdefault("misses", [])) < 3:
                 t = re.search(r"<title>(.*?)</title>", html or "", re.I | re.S)
+                txt = " ".join(BeautifulSoup(html or "", "lxml").get_text(" ").split())
+                i = txt.lower().find("day")
                 stats["misses"].append({"url": url, "bytes": len(html or ""),
                                         "title": (t.group(1).strip()[:80] if t else None),
-                                        "start": " ".join((html or "").split())[:300]})
+                                        "near_day": txt[max(0, i - 150):i + 150] if i >= 0 else txt[:300]})
             continue
         stats["by_year"][y] = stats["by_year"].get(y, 0) + 1
         year_found = y

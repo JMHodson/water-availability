@@ -110,3 +110,10 @@ def test_nc_falls_back_past_draft_year(con, monkeypatch):
     assert stats["by_year"] == {2024: 1}
     row = con.execute("SELECT period FROM demand_obs WHERE pwsid='NC0392010'").fetchone()
     assert row[0] == "2024"
+
+
+def test_nc_header_with_line_breaks():
+    html = (FX / "nc_lwsp_br.html").read_text()
+    assert nc.has_plan(html)
+    rec = nc.parse(html, 2024)
+    assert rec["annual_max_day"] == 3.105 and len(rec["plants"]) == 2
