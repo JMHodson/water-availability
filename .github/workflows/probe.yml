@@ -5,6 +5,7 @@ on:
     inputs:
       urls: { description: "Space-separated URLs", required: true }
       links: { description: "Optional regex: list links whose href matches", required: false }
+      code: { description: "Optional Python to run after probing (exec)", required: false }
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -15,5 +16,6 @@ jobs:
       - run: pip install -q requests beautifulsoup4 lxml pandas openpyxl xlrd
       - env:
           PROBE_LINKS: ${{ github.event.inputs.links }}
+          PROBE_CODE: ${{ github.event.inputs.code }}
           WA_USER_AGENT: ${{ vars.WA_USER_AGENT || 'Water-Availability research crawler' }}
         run: python tools/probe.py ${{ github.event.inputs.urls }}

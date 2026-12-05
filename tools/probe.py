@@ -59,3 +59,5 @@ def probe(url):
 
 if __name__ == "__main__":
     for u in sys.argv[1:]: probe(u)
+    if os.environ.get("PROBE_CODE"):
+        print("=" * 100); print("URL: code"); exec(os.environ["PROBE_CODE"])
