@@ -22,6 +22,13 @@ SOURCES = {
     "ca_ear": dict(state="CA", name="CA SWRCB electronic Annual Report (eAR)",
                    url="https://www.waterboards.ca.gov/drinking_water/certlic/drinkingwater/ear.html",
                    method="A", cadence="annual"),
+    "ky_wris": dict(state="KY", name="Kentucky Infrastructure Authority WRIS Portal system pages",
+                    url="https://wris.ky.gov/Portal/SysData", method="B", cadence="annual",
+                    notes="Design capacity and high daily production per treatment plant; max_day sums plant highs."),
+    "in_swwf": dict(state="IN", name="Indiana DNR Significant Water Withdrawal Facility data",
+                    url="https://www.in.gov/dnr/water/water-availability-use-rights/significant-water-withdrawal-facility-data",
+                    method="A", cadence="annual",
+                    notes="Source (well/intake pump) capacity, not treatment; needs name+county crosswalk to PWSID."),
 }
 
 

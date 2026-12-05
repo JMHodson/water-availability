@@ -19,9 +19,9 @@ from pathlib import Path
 import pandas as pd
 
 from . import db
-from .collectors import ca, nc, nj, ny, sdwis
+from .collectors import ca, indiana, ky, nc, nj, ny, sdwis
 
-PILOT = ["NJ", "NC", "NY", "CA"]
+PILOT = ["NJ", "NC", "NY", "CA", "KY", "IN"]
 
 
 def coverage(con) -> pd.DataFrame:
@@ -51,6 +51,8 @@ def main(argv=None):
     s = sub.add_parser("nj"); s.add_argument("--limit", type=int)
     s = sub.add_parser("nc"); s.add_argument("--year", type=int, required=True); s.add_argument("--limit", type=int)
     sub.add_parser("ny")
+    s = sub.add_parser("ky"); s.add_argument("--limit", type=int)
+    sub.add_parser("in")
     s = sub.add_parser("ca-inspect"); s.add_argument("path")
     s = sub.add_parser("ca"); s.add_argument("path"); s.add_argument("--year", type=int, required=True)
     s.add_argument("--mapping", required=True)
@@ -71,6 +73,10 @@ def main(argv=None):
         print("NC:", nc.run(con, year=a.year, refresh=a.refresh, limit=a.limit))
     elif a.cmd == "ny":
         print("NY:", ny.run(con, refresh=a.refresh))
+    elif a.cmd == "ky":
+        print("KY:", ky.run(con, refresh=a.refresh, limit=a.limit))
+    elif a.cmd == "in":
+        print("IN:", indiana.run(con, refresh=a.refresh))
     elif a.cmd == "ca":
         print("CA:", ca.run(con, path=a.path, year=a.year, mapping=json.loads(Path(a.mapping).read_text())))
     elif a.cmd == "pilot":
@@ -78,6 +84,12 @@ def main(argv=None):
         print("NJ:", nj.run(con, refresh=a.refresh, limit=a.limit))
         print("NC:", nc.run(con, year=a.nc_year, refresh=a.refresh, limit=a.limit))
         print("NY:", ny.run(con, refresh=a.refresh))
+        for name, fn in (("KY", lambda: ky.run(con, refresh=a.refresh, limit=a.limit)),
+                         ("IN", lambda: indiana.run(con, refresh=a.refresh))):
+            try:
+                print(f"{name}:", fn())
+            except Exception as e:  # a new collector failing should not lose the rest of the run
+                print(f"{name}: FAILED {type(e).__name__}: {e}")
         print(coverage(con).to_string(index=False))
     elif a.cmd == "export":
         out = Path(a.out); out.mkdir(exist_ok=True)

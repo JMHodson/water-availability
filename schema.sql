@@ -88,9 +88,10 @@ CREATE VIEW system_capacity AS
 WITH ranked AS (
     SELECT pwsid, metric, source_id, COALESCE(as_of, '') AS as_of, value_mgd, facility,
            CASE metric WHEN 'firm_capacity' THEN 1 WHEN 'permitted_capacity' THEN 2
-                       WHEN 'design_capacity' THEN 3 END AS pref
+                       WHEN 'design_capacity' THEN 3 WHEN 'source_capacity' THEN 4 END AS pref
     FROM capacity_obs
-    WHERE pwsid IS NOT NULL AND metric IN ('firm_capacity', 'permitted_capacity', 'design_capacity')
+    WHERE pwsid IS NOT NULL
+      AND metric IN ('firm_capacity', 'permitted_capacity', 'design_capacity', 'source_capacity')
 ),
 latest AS (
     SELECT pwsid, metric, source_id, MAX(as_of) AS as_of FROM ranked GROUP BY pwsid, metric, source_id

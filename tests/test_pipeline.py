@@ -9,6 +9,8 @@ from wa import db
 from wa.collectors import nc, nj, ny, sdwis
 from wa.util import nc_local, num, pwsid, to_mgd
 
+FIX = Path(__file__).parent / "fixtures"
+
 FX = Path(__file__).parent / "fixtures"
 
 
@@ -146,3 +148,43 @@ def test_nc_purchases_added_to_capacity(con, monkeypatch):
     assert h["capacity_mgd"] == pytest.approx(5.517)
     assert h["peak_to_capacity"] == pytest.approx(3.997 / 5.517, abs=1e-3)
     assert h["check_flag"] is None
+
+
+def test_ky_parse_and_headroom(tmp_path):
+    from wa.collectors import ky
+    rec = ky.parse((FIX / "ky_wris.html").read_text())
+    assert [p["design_mgd"] for p in rec["plants"]] == [25.0, 40.0, 20.0]
+    assert rec["total_high"] == 72.264 and rec["modified"] == "2025-12-23"
+    con = db.connect(tmp_path / "t.sqlite")
+    con.execute("INSERT INTO systems(pwsid, name, state, population_served) VALUES ('KY0340250','KAW','KY',300000)")
+    orig = ky.fetch
+    ky.fetch = lambda url, refresh=False: (FIX / "ky_wris.html").read_text()
+    try:
+        st = ky.run(con)
+    finally:
+        ky.fetch = orig
+    assert st["with_plants"] == 1
+    h = con.execute("SELECT capacity_mgd, peak_mgd FROM headroom WHERE pwsid='KY0340250'").fetchone()
+    assert h[0] == 85.0 and h[1] == 72.264
+
+
+def test_indiana_summarize_and_crosswalk(tmp_path):
+    import pandas as pd
+    from wa.collectors import indiana
+    fac = pd.DataFrame({"County": [1, 1, 1, 1], "RegNo": [708, 708, 5870, 311],
+                        "MWU Code": ["PS", "PS", "PS", "IN"],
+                        "Facility": ["Decatur Water Department"] * 3 + ["US Aggregates"],
+                        "Source ID": ["1", "2", "1", "1"], "Capacity (GPM)": [1650, 1700, 475, 1200]})
+    row = {"County": 1, "MWU Code": "PS", "Year": 2025, "Units": "TG"}
+    months = {m: 3100.0 for m in indiana.MONTHS}
+    wu = pd.DataFrame([{**row, "RegNo": 708, **months, "July": 6200.0}, {**row, "RegNo": 5870, **months}])
+    cap = indiana.summarize(fac, wu)
+    assert len(cap) == 1
+    r = cap.iloc[0]
+    assert r.gpm == 3825 and r.peak_month == "July"
+    assert abs(r.peak_month_kgd - (6200 + 3100) / 31) < 1e-9
+    con = db.connect(tmp_path / "t.sqlite")
+    con.execute("INSERT INTO systems(pwsid, name, state, county) VALUES ('IN5201002','DECATUR WATER DEPT','IN','Adams')")
+    con.execute("INSERT INTO systems(pwsid, name, state, county) VALUES ('IN5201003','BERNE WATER DEPT','IN','Adams')")
+    assert indiana.crosswalk(con, cap) == 1
+    assert con.execute("SELECT pwsid FROM id_crosswalk WHERE state='IN'").fetchone()[0] == "IN5201002"
