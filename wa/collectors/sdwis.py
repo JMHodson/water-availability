@@ -62,6 +62,10 @@ def load_frames(zip_bytes: bytes) -> pd.DataFrame:
             out["county"] = out["pwsid"].map(county)
     except FileNotFoundError:
         out["county"] = None
+    # STATE_CODE is the mailing-address state, which can differ from the regulating state
+    # (e.g. an Indiana-regulated system with a Kentucky office). Use the PWSID's state prefix.
+    prefix = out["pwsid"].astype(str).str[:2]
+    out["state"] = prefix.where(prefix.str.isalpha(), out["state"])
     return out.drop_duplicates("pwsid")
 
 
