@@ -131,7 +131,13 @@ SELECT s.pwsid, s.name, s.state, s.county, s.population_served, s.primary_source
        c.capacity_mgd, c.metric AS capacity_metric, c.source_id AS capacity_source, c.as_of AS capacity_as_of,
        p.peak_mgd, p.metric AS peak_metric, p.source_id AS peak_source, p.period AS peak_period,
        ROUND(p.peak_mgd / NULLIF(c.capacity_mgd, 0), 3) AS peak_to_capacity,
-       ROUND(c.capacity_mgd - p.peak_mgd, 3) AS headroom_mgd
+       ROUND(c.capacity_mgd - p.peak_mgd, 3) AS headroom_mgd,
+       CASE
+         WHEN p.peak_mgd > c.capacity_mgd THEN
+           'peak exceeds counted capacity: likely purchased water or wells outside the capacity figure'
+         WHEN p.peak_mgd < 0.15 * c.capacity_mgd THEN 'very low use vs capacity: check units or idle plant'
+         WHEN s.primary_source IN ('SWP', 'GWP') THEN 'buys water: own capacity may understate supply'
+       END AS check_flag
 FROM systems s
 JOIN system_capacity c ON c.pwsid = s.pwsid
 JOIN system_peak p ON p.pwsid = s.pwsid;

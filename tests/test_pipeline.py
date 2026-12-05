@@ -123,3 +123,11 @@ def test_nc_nested_layout_and_wastewater_table_ignored():
     rec = nc.parse((FX / "nc_lwsp_nested.html").read_text(), 2024)
     assert [p["name"] for p in rec["plants"]] == ["North WTP", "South WTP"]
     assert rec["annual_max_day"] == 3.105
+
+
+def test_headroom_flags_over_capacity(con):
+    con.execute("INSERT INTO systems(pwsid,name,state,primary_source) VALUES ('NJ0000009','X','NJ','GW')")
+    db.add_capacity(con, source_id="nj_deficit_surplus", metric="firm_capacity", value_mgd=1.0, pwsid="NJ0000009")
+    db.add_demand(con, source_id="nj_deficit_surplus", metric="peak_month_avg_day", value_mgd=1.3, pwsid="NJ0000009")
+    flag = con.execute("SELECT check_flag FROM headroom WHERE pwsid='NJ0000009'").fetchone()[0]
+    assert flag.startswith("peak exceeds")
