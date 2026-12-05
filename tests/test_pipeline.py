@@ -117,3 +117,9 @@ def test_nc_header_with_line_breaks():
     assert nc.has_plan(html)
     rec = nc.parse(html, 2024)
     assert rec["annual_max_day"] == 3.105 and len(rec["plants"]) == 2
+
+
+def test_nc_nested_layout_and_wastewater_table_ignored():
+    rec = nc.parse((FX / "nc_lwsp_nested.html").read_text(), 2024)
+    assert [p["name"] for p in rec["plants"]] == ["North WTP", "South WTP"]
+    assert rec["annual_max_day"] == 3.105

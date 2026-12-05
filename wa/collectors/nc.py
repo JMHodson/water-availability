@@ -33,6 +33,8 @@ def parse(html: str, year: int) -> dict:
     soup = BeautifulSoup(html, "lxml")
     out = {"monthly_max_day": {}, "monthly_avg_day": {}, "plants": []}
     for table in soup.find_all("table"):
+        if table.find("table"):          # skip layout tables that wrap other tables
+            continue
         rows = [_cells(tr) for tr in table.find_all("tr")]
         if not rows:
             continue
@@ -54,12 +56,15 @@ def parse(html: str, year: int) -> dict:
                     else:
                         i += 1
 
-        elif "permitted capacity" in header:
+        elif "permitted capacity" in header and ("plant name" in header or "metered" in header):
+            # water treatment plant table only; wastewater tables also have 'Permitted Capacity'
             hdr_row = next(r for r in rows if any("permitted capacity" in c.lower() for c in r))
             idx = next(i for i, c in enumerate(hdr_row) if "permitted capacity" in c.lower())
             name_idx = 0
+            seen = {p["name"] for p in out["plants"]}
             for r in rows[rows.index(hdr_row) + 1:]:
-                if len(r) > idx and num(r[idx]) is not None:
+                if len(r) > idx and num(r[idx]) is not None and r[name_idx] not in seen:
+                    seen.add(r[name_idx])
                     out["plants"].append({"name": r[name_idx] or f"plant_{len(out['plants']) + 1}",
                                           "permitted_mgd": num(r[idx])})
     mx = out["monthly_max_day"]
@@ -106,6 +111,9 @@ def run(con, *, year: int, refresh=False, limit: int | None = None, lookback: in
         stats["by_year"][y] = stats["by_year"].get(y, 0) + 1
         year_found = y
         rec = parse(html, year_found)
+        if len(stats.setdefault("sample", [])) < 5:
+            stats["sample"].append({"pwsid": fed, "year": y, "max_day": rec["annual_max_day"],
+                                    "plants": [(p["name"], p["permitted_mgd"]) for p in rec["plants"]]})
         stats["reports"] += 1
         common = dict(source_id=SOURCE_ID, pwsid=fed, state_id=local, source_url=url)
         if rec["annual_max_day"] is not None:
