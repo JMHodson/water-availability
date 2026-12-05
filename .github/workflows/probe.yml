@@ -1,0 +1,19 @@
+name: probe
+# Prints the structure of web pages and data files to the run log, for building collectors.
+on:
+  workflow_dispatch:
+    inputs:
+      urls: { description: "Space-separated URLs", required: true }
+      links: { description: "Optional regex: list links whose href matches", required: false }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q requests beautifulsoup4 lxml pandas openpyxl xlrd
+      - env:
+          PROBE_LINKS: ${{ github.event.inputs.links }}
+          WA_USER_AGENT: ${{ vars.WA_USER_AGENT || 'Water-Availability research crawler' }}
+        run: python tools/probe.py ${{ github.event.inputs.urls }}
