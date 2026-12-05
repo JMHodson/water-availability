@@ -3,7 +3,7 @@ name = "water-availability"
 version = "0.1.0"
 description = "Public water system capacity and peak-demand database for data center siting"
 requires-python = ">=3.10"
-dependencies = ["requests>=2.31", "beautifulsoup4>=4.12", "lxml>=5", "pandas>=2.1", "openpyxl>=3.1"]
+dependencies = ["requests>=2.31", "beautifulsoup4>=4.12", "lxml>=5", "pandas>=2.1", "openpyxl>=3.1", "xlrd>=2.0"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

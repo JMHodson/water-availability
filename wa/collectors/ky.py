@@ -59,7 +59,7 @@ def parse(html: str) -> dict:
 
 def run(con, *, refresh=False, limit: int | None = None) -> dict:
     ids = [r["pwsid"] for r in con.execute(
-        "SELECT pwsid FROM systems WHERE state='KY' ORDER BY population_served DESC")]
+        "SELECT pwsid FROM systems WHERE state='KY' AND pwsid LIKE 'KY%' ORDER BY population_served DESC")]
     if limit:
         ids = ids[:limit]
     db.clear_source(con, SOURCE_ID)
