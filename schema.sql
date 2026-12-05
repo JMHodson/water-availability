@@ -37,7 +37,9 @@ CREATE TABLE IF NOT EXISTS capacity_obs (
                         'firm_capacity',      -- capacity with largest unit out of service (NJ)
                         'permitted_capacity', -- capacity in the state permit/approval (NC)
                         'design_capacity',    -- engineering design capacity
-                        'source_capacity'     -- well/intake capability, not treatment
+                        'source_capacity',    -- well/intake capability, not treatment
+                        'purchase_contract',  -- contracted purchase from another system (NC)
+                        'available_supply'    -- the state plan's own total available supply (NC)
                     )),
     value_mgd       REAL NOT NULL,
     as_of           TEXT,                    -- date the source says the figure applies
@@ -78,34 +80,43 @@ CREATE TABLE IF NOT EXISTS id_crosswalk (
 CREATE INDEX IF NOT EXISTS ix_cap_pwsid ON capacity_obs(pwsid);
 CREATE INDEX IF NOT EXISTS ix_dem_pwsid ON demand_obs(pwsid);
 
--- System-level capacity: total of facility rows from the most recent as_of per source,
--- preferring firm > permitted > design capacity. Source capability is kept separate.
+-- System-level capacity: treatment capacity (firm > permitted > design, latest as_of per source,
+-- plant rows summed) plus contracted purchases from the same source and as_of.
+-- Source capability and plan 'available supply' are stored but not added here.
 DROP VIEW IF EXISTS system_capacity;
 CREATE VIEW system_capacity AS
 WITH ranked AS (
-    SELECT pwsid, metric, source_id, as_of, value_mgd, facility,
+    SELECT pwsid, metric, source_id, COALESCE(as_of, '') AS as_of, value_mgd, facility,
            CASE metric WHEN 'firm_capacity' THEN 1 WHEN 'permitted_capacity' THEN 2
-                       WHEN 'design_capacity' THEN 3 ELSE 9 END AS pref
+                       WHEN 'design_capacity' THEN 3 END AS pref
     FROM capacity_obs
-    WHERE pwsid IS NOT NULL AND metric <> 'source_capacity'
+    WHERE pwsid IS NOT NULL AND metric IN ('firm_capacity', 'permitted_capacity', 'design_capacity')
 ),
 latest AS (
-    SELECT pwsid, metric, source_id, MAX(COALESCE(as_of, '')) AS as_of, MIN(pref) AS pref
-    FROM ranked GROUP BY pwsid, metric, source_id
+    SELECT pwsid, metric, source_id, MAX(as_of) AS as_of FROM ranked GROUP BY pwsid, metric, source_id
 ),
 totals AS (
-    SELECT r.pwsid, r.metric, r.source_id, r.as_of, r.pref,
+    SELECT r.pwsid, r.metric, r.source_id, r.as_of, MIN(r.pref) AS pref,
            CASE WHEN SUM(r.facility = '__system__') > 0
                 THEN MAX(CASE WHEN r.facility = '__system__' THEN r.value_mgd END)
-                ELSE SUM(r.value_mgd) END AS capacity_mgd
+                ELSE SUM(r.value_mgd) END AS treatment_mgd
     FROM ranked r JOIN latest l
-      ON r.pwsid = l.pwsid AND r.metric = l.metric AND r.source_id = l.source_id
-     AND COALESCE(r.as_of, '') = l.as_of
-    GROUP BY r.pwsid, r.metric, r.source_id, r.as_of, r.pref
+      ON r.pwsid = l.pwsid AND r.metric = l.metric AND r.source_id = l.source_id AND r.as_of = l.as_of
+    GROUP BY r.pwsid, r.metric, r.source_id, r.as_of
+),
+best AS (
+    SELECT * FROM totals t WHERE pref = (SELECT MIN(pref) FROM totals t2 WHERE t2.pwsid = t.pwsid)
+),
+purchases AS (
+    SELECT pwsid, source_id, COALESCE(as_of, '') AS as_of, SUM(value_mgd) AS purchase_mgd
+    FROM capacity_obs WHERE metric = 'purchase_contract' AND pwsid IS NOT NULL
+    GROUP BY pwsid, source_id, COALESCE(as_of, '')
 )
-SELECT pwsid, metric, source_id, as_of, capacity_mgd
-FROM totals t
-WHERE pref = (SELECT MIN(pref) FROM totals t2 WHERE t2.pwsid = t.pwsid);
+SELECT b.pwsid, b.metric, b.source_id, NULLIF(b.as_of, '') AS as_of,
+       b.treatment_mgd, COALESCE(p.purchase_mgd, 0) AS purchase_mgd,
+       b.treatment_mgd + COALESCE(p.purchase_mgd, 0) AS capacity_mgd
+FROM best b
+LEFT JOIN purchases p ON p.pwsid = b.pwsid AND p.source_id = b.source_id AND p.as_of = b.as_of;
 
 -- System-level peak demand: most recent period, preferring true max day over peak-month average.
 DROP VIEW IF EXISTS system_peak;
@@ -128,15 +139,18 @@ WHERE pref = (SELECT MIN(pref) FROM sys s2 WHERE s2.pwsid = s.pwsid)
 DROP VIEW IF EXISTS headroom;
 CREATE VIEW headroom AS
 SELECT s.pwsid, s.name, s.state, s.county, s.population_served, s.primary_source,
-       c.capacity_mgd, c.metric AS capacity_metric, c.source_id AS capacity_source, c.as_of AS capacity_as_of,
+       c.capacity_mgd, c.treatment_mgd, c.purchase_mgd, c.metric AS capacity_metric, c.source_id AS capacity_source, c.as_of AS capacity_as_of,
        p.peak_mgd, p.metric AS peak_metric, p.source_id AS peak_source, p.period AS peak_period,
        ROUND(p.peak_mgd / NULLIF(c.capacity_mgd, 0), 3) AS peak_to_capacity,
        ROUND(c.capacity_mgd - p.peak_mgd, 3) AS headroom_mgd,
        CASE
+         WHEN p.peak_mgd > c.capacity_mgd AND s.state = 'NJ' THEN
+           'firm-capacity deficit (NJDEP reports this deficit too)'
          WHEN p.peak_mgd > c.capacity_mgd THEN
-           'peak exceeds counted capacity: likely purchased water or wells outside the capacity figure'
+           'peak exceeds counted capacity: check wells or purchases outside the capacity figure'
          WHEN p.peak_mgd < 0.15 * c.capacity_mgd THEN 'very low use vs capacity: check units or idle plant'
-         WHEN s.primary_source IN ('SWP', 'GWP') THEN 'buys water: own capacity may understate supply'
+         WHEN s.primary_source IN ('SWP', 'GWP') AND COALESCE(c.purchase_mgd, 0) = 0
+           THEN 'buys water but no contract amount loaded: capacity may understate supply'
        END AS check_flag
 FROM systems s
 JOIN system_capacity c ON c.pwsid = s.pwsid

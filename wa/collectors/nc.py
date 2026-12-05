@@ -22,6 +22,7 @@ from ..util import fetch, nc_local, num
 
 URL = "https://www.ncwater.org/wudc/app/lwsp/report.php?pwsid={id}&year={year}"
 SOURCE_ID = "nc_lwsp"
+PWSID_RE = re.compile(r"\d{2}-\d{2}-\d{3}")
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
@@ -31,7 +32,8 @@ def _cells(tr):
 
 def parse(html: str, year: int) -> dict:
     soup = BeautifulSoup(html, "lxml")
-    out = {"monthly_max_day": {}, "monthly_avg_day": {}, "plants": []}
+    out = {"monthly_max_day": {}, "monthly_avg_day": {}, "plants": [], "purchases": [],
+           "available_supply": None}
     for table in soup.find_all("table"):
         if table.find("table"):          # skip layout tables that wrap other tables
             continue
@@ -55,6 +57,26 @@ def parse(html: str, year: int) -> dict:
                         i += 3
                     else:
                         i += 1
+
+        elif "seller" in header and "contract" in header:
+            # Seller | PWSID | Avg Daily Purchased | Days Used | Contract MGD | Expiration | ...
+            for r in rows:
+                i = next((k for k, c in enumerate(r) if PWSID_RE.fullmatch(c.strip())), None)
+                if i is None or len(r) <= i + 3:
+                    continue
+                contract = num(r[i + 3])
+                if contract is not None:
+                    out["purchases"].append({"seller": r[0] or r[i], "seller_pwsid": r[i].strip(),
+                                             "contract_mgd": contract})
+
+        elif "total available supply" in " ".join(" ".join(r) for r in rows).lower() and \
+                out["available_supply"] is None:
+            for r in rows:
+                if r and "total available supply" in r[0].lower():
+                    vals = [num(c) for c in r[1:] if num(c) is not None]
+                    if vals:
+                        out["available_supply"] = vals[0]   # first projection column = current
+                    break
 
         elif "permitted capacity" in header and ("plant name" in header or "metered" in header):
             # water treatment plant table only; wastewater tables also have 'Permitted Capacity'
@@ -116,13 +138,23 @@ def run(con, *, year: int, refresh=False, limit: int | None = None, lookback: in
         rec = parse(html, year_found)
         if len(stats.setdefault("sample", [])) < 5:
             stats["sample"].append({"pwsid": fed, "year": y, "max_day": rec["annual_max_day"],
-                                    "plants": [(p["name"], p["permitted_mgd"]) for p in rec["plants"]]})
+                                    "plants": [(p["name"], p["permitted_mgd"]) for p in rec["plants"]],
+                                    "purchases": [(b["seller_pwsid"], b["contract_mgd"]) for b in rec["purchases"]],
+                                    "available_supply": rec["available_supply"]})
         stats["reports"] += 1
         common = dict(source_id=SOURCE_ID, pwsid=fed, state_id=local, source_url=url)
         if rec["annual_max_day"] is not None:
             db.add_demand(con, metric="max_day", value_mgd=rec["annual_max_day"],
                           period=str(year_found), **common)
             stats["peak"] += 1
+        for b in rec["purchases"]:
+            if b["contract_mgd"] > 0:
+                db.add_capacity(con, metric="purchase_contract", value_mgd=b["contract_mgd"],
+                                facility=f"purchase from {b['seller']} ({b['seller_pwsid']})",
+                                as_of=str(year_found), **common)
+        if rec["available_supply"] is not None:
+            db.add_capacity(con, metric="available_supply", value_mgd=rec["available_supply"],
+                            as_of=str(year_found), **common)
         for p in rec["plants"]:
             db.add_capacity(con, metric="permitted_capacity", value_mgd=p["permitted_mgd"],
                             facility=p["name"], as_of=str(year_found), **common)

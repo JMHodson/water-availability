@@ -130,4 +130,19 @@ def test_headroom_flags_over_capacity(con):
     db.add_capacity(con, source_id="nj_deficit_surplus", metric="firm_capacity", value_mgd=1.0, pwsid="NJ0000009")
     db.add_demand(con, source_id="nj_deficit_surplus", metric="peak_month_avg_day", value_mgd=1.3, pwsid="NJ0000009")
     flag = con.execute("SELECT check_flag FROM headroom WHERE pwsid='NJ0000009'").fetchone()[0]
-    assert flag.startswith("peak exceeds")
+    assert flag.startswith("firm-capacity deficit")
+
+
+def test_nc_purchases_added_to_capacity(con, monkeypatch):
+    con.execute("INSERT INTO systems(pwsid,name,state,primary_source) VALUES ('NC0235030','FRANKLIN CO','NC','SWP')")
+    rec = nc.parse((FX / "nc_lwsp_purchase.html").read_text(), 2025)
+    assert [b["contract_mgd"] for b in rec["purchases"]] == [3.45, 0.4, 0.667, 0.0]
+    assert rec["available_supply"] == 5.517
+    monkeypatch.setattr(nc, "fetch", lambda url, **k: (FX / "nc_lwsp_purchase.html").read_text())
+    nc.run(con, year=2025)
+    h = dict(con.execute("SELECT * FROM headroom WHERE pwsid='NC0235030'").fetchone())
+    assert h["treatment_mgd"] == 1.0
+    assert h["purchase_mgd"] == pytest.approx(4.517)
+    assert h["capacity_mgd"] == pytest.approx(5.517)
+    assert h["peak_to_capacity"] == pytest.approx(3.997 / 5.517, abs=1e-3)
+    assert h["check_flag"] is None
