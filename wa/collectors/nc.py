@@ -92,6 +92,11 @@ def run(con, *, year: int, refresh=False, limit: int | None = None, lookback: in
             if has_plan(html):
                 break
         else:
+            if len(stats.setdefault("misses", [])) < 3:
+                t = re.search(r"<title>(.*?)</title>", html or "", re.I | re.S)
+                stats["misses"].append({"url": url, "bytes": len(html or ""),
+                                        "title": (t.group(1).strip()[:80] if t else None),
+                                        "start": " ".join((html or "").split())[:300]})
             continue
         stats["by_year"][y] = stats["by_year"].get(y, 0) + 1
         year_found = y
@@ -109,5 +114,3 @@ def run(con, *, year: int, refresh=False, limit: int | None = None, lookback: in
     con.commit()
     return stats
 
-
-_ = re  # kept for future pattern-based fallbacks
