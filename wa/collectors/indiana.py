@@ -9,7 +9,8 @@ facility name + county is matched to SDWIS community systems (fuzzy, like NY).
 
 Stored: source_capacity = sum of well/intake pump capacities (overstates firm
 capacity: no allowance for the largest unit being out of service or treatment
-limits); peak_month_avg_day = highest month of total withdrawals / days, latest year.
+limits); peak_month_avg_day = highest month of total withdrawals / days, latest year
+(stored as a system-level row so facilities matched to the same PWSID add up).
 """
 from __future__ import annotations
 
@@ -118,7 +119,7 @@ def run(con, *, refresh=False) -> dict:
                             facility=f.facility, as_of=str(f.year), **common)
         if pd.notna(f.peak_month_kgd) and f.peak_month_kgd > 0:
             db.add_demand(con, metric="peak_month_avg_day", value_mgd=to_mgd(f.peak_month_kgd, "kgd"),
-                          facility=f.facility, period=f"{f.year}-{f.peak_month}", **common)
+                          period=str(f.year), **common)  # system-level row; facilities matched to one PWSID add up
     matched = crosswalk(con, cap)
     attached = db.apply_crosswalk(con, "IN")
     con.commit()
