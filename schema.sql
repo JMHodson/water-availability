@@ -145,12 +145,19 @@ SELECT s.pwsid, s.name, s.state, s.county, s.population_served, s.primary_source
        ROUND(p.peak_mgd / NULLIF(c.capacity_mgd, 0), 3) AS peak_to_capacity,
        ROUND(c.capacity_mgd - p.peak_mgd, 3) AS headroom_mgd,
        CASE
+         WHEN COALESCE(c.capacity_mgd, 0) = 0 THEN
+           'zero capacity listed: system likely buys all its water; ratio not meaningful'
+         WHEN p.peak_mgd > 3 * c.capacity_mgd THEN
+           'peak over 3x capacity: likely a units or data-entry error at the source'
          WHEN p.peak_mgd > c.capacity_mgd AND s.state = 'NJ' THEN
            'firm-capacity deficit (NJDEP reports this deficit too)'
          WHEN p.peak_mgd > c.capacity_mgd THEN
            'peak exceeds counted capacity: check wells or purchases outside the capacity figure'
+         WHEN c.metric = 'source_capacity' THEN
+           'pump capacity only (no treatment or firm figure): ratio understates how close to the limit'
          WHEN p.peak_mgd < 0.15 * c.capacity_mgd THEN 'very low use vs capacity: check units or idle plant'
          WHEN s.primary_source IN ('SWP', 'GWP') AND COALESCE(c.purchase_mgd, 0) = 0
+              AND c.metric <> 'firm_capacity'  -- NJDEP firm capacity already counts purchase contracts
            THEN 'buys water but no contract amount loaded: capacity may understate supply'
        END AS check_flag
 FROM systems s
