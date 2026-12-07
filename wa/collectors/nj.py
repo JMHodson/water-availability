@@ -6,6 +6,10 @@ row holds Current Peak, its month, Committed Peak and Total Peak.
 
 'Current peak' is the average day of the highest month in the last five years,
 so it is stored as metric 'peak_month_avg_day', not 'max_day'.
+
+The 'Available Water Supply Limits' table gives the system's water allocation permit
+plus purchase contracts as monthly (MGM) and yearly (MGY) limits. These are source-side
+limits (what the state lets the system take), stored as average MGD over the period.
 """
 
 from __future__ import annotations
@@ -48,6 +52,13 @@ def parse(html: str) -> dict | None:
             out["peak_period"] = None
         out["committed_peak_mgd"] = num(m.group(3))
         out["total_peak_mgd"] = num(m.group(4))
+    # Available Water Supply Limits: Allocation | Contract | Total, monthly (MGM) and yearly (MGY).
+    for key, unit, days in (("monthly", "MGM", 365 / 12), ("yearly", "MGY", 365)):
+        m = re.search(rf"{key} Limit\s*([-\d.,]+|N/A)\s*{unit}\s*([-\d.,]+|N/A)\s*{unit}\s*([-\d.,]+|N/A)\s*{unit}",
+                      text, re.I)
+        if m:
+            total = num(m.group(3))
+            out[f"{key}_limit_mgd"] = total / days if total is not None else None
     return out
 
 
@@ -71,6 +82,11 @@ def run(con, *, refresh=False, limit: int | None = None) -> dict:
             db.add_capacity(con, metric="firm_capacity", value_mgd=rec["firm_capacity_mgd"],
                             as_of=rec.get("as_of"), **common)
             stats["capacity"] += 1
+        for key, metric in (("monthly", "allocation_monthly"), ("yearly", "allocation_annual")):
+            if rec.get(f"{key}_limit_mgd"):
+                db.add_capacity(con, metric=metric, value_mgd=rec[f"{key}_limit_mgd"],
+                                as_of=rec.get("as_of"), **common)
+                stats[metric] = stats.get(metric, 0) + 1
         if rec.get("current_peak_mgd") is not None:
             db.add_demand(con, metric="peak_month_avg_day", value_mgd=rec["current_peak_mgd"],
                           period=rec.get("peak_period"), **common)

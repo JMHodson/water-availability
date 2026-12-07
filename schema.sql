@@ -39,7 +39,9 @@ CREATE TABLE IF NOT EXISTS capacity_obs (
                         'design_capacity',    -- engineering design capacity
                         'source_capacity',    -- well/intake capability, not treatment
                         'purchase_contract',  -- contracted purchase from another system (NC)
-                        'available_supply'    -- the state plan's own total available supply (NC)
+                        'available_supply',   -- the state plan's own total available supply (NC)
+                        'allocation_monthly', -- permitted withdrawal + contract limit, monthly, as avg MGD over the month (NJ)
+                        'allocation_annual'   -- same, yearly limit as avg MGD over the year (NJ)
                     )),
     value_mgd       REAL NOT NULL,
     as_of           TEXT,                    -- date the source says the figure applies
@@ -144,6 +146,12 @@ SELECT s.pwsid, s.name, s.state, s.county, s.population_served, s.primary_source
        p.peak_mgd, p.metric AS peak_metric, p.source_id AS peak_source, p.period AS peak_period,
        ROUND(p.peak_mgd / NULLIF(c.capacity_mgd, 0), 3) AS peak_to_capacity,
        ROUND(c.capacity_mgd - p.peak_mgd, 3) AS headroom_mgd,
+       -- Source-side limit (NJ): the water allocation permit plus purchase contracts.
+       -- NJ peak is a peak-month average day, so it compares directly with the monthly limit.
+       ROUND(a.allocation_monthly_mgd, 3) AS allocation_monthly_mgd,
+       ROUND(a.allocation_annual_mgd, 3) AS allocation_annual_mgd,
+       CASE WHEN p.metric = 'peak_month_avg_day'
+            THEN ROUND(p.peak_mgd / NULLIF(a.allocation_monthly_mgd, 0), 3) END AS peak_to_allocation,
        CASE
          WHEN COALESCE(c.capacity_mgd, 0) = 0 THEN
            'zero capacity listed: system likely buys all its water; ratio not meaningful'
@@ -162,4 +170,12 @@ SELECT s.pwsid, s.name, s.state, s.county, s.population_served, s.primary_source
        END AS check_flag
 FROM systems s
 JOIN system_capacity c ON c.pwsid = s.pwsid
-JOIN system_peak p ON p.pwsid = s.pwsid;
+JOIN system_peak p ON p.pwsid = s.pwsid
+LEFT JOIN (
+    SELECT pwsid,
+           MAX(CASE WHEN metric = 'allocation_monthly' THEN value_mgd END) AS allocation_monthly_mgd,
+           MAX(CASE WHEN metric = 'allocation_annual' THEN value_mgd END) AS allocation_annual_mgd
+    FROM capacity_obs
+    WHERE metric IN ('allocation_monthly', 'allocation_annual')
+    GROUP BY pwsid
+) a ON a.pwsid = s.pwsid;

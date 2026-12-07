@@ -92,7 +92,7 @@ def test_sdwis_and_headroom_end_to_end(con, monkeypatch):
 
     # rerun does not duplicate
     nj.run(con)
-    assert con.execute("SELECT COUNT(*) FROM capacity_obs WHERE source_id='nj_deficit_surplus'").fetchone()[0] == 1
+    assert con.execute("SELECT COUNT(*) FROM capacity_obs WHERE source_id='nj_deficit_surplus' AND metric='firm_capacity'").fetchone()[0] == 1
 
 
 def test_ny_crosswalk(con):
@@ -196,3 +196,10 @@ def test_pa_load_dedupes_and_ids():
     assert len(df) == 2
     row = df[df.pwsid == "PA3060067"].iloc[0]
     assert row.peak_gpd == 1236870
+
+
+def test_nj_allocation_limits():
+    from wa.collectors import nj
+    rec = nj.parse((FIX / "nj_0906001.html").read_text())
+    assert abs(rec["monthly_limit_mgd"] - 2635 / (365 / 12)) < 1e-9
+    assert abs(rec["yearly_limit_mgd"] - 20732 / 365) < 1e-9
