@@ -203,3 +203,22 @@ def test_nj_allocation_limits():
     rec = nj.parse((FIX / "nj_0906001.html").read_text())
     assert abs(rec["monthly_limit_mgd"] - 2635 / (365 / 12)) < 1e-9
     assert abs(rec["yearly_limit_mgd"] - 20732 / 365) < 1e-9
+
+
+def test_county_stress_match_and_screen(tmp_path):
+    from wa.collectors import aware
+    assert aware.county_key("St. Joseph County") == aware.county_key("Saint Joseph")
+    con = db.connect(tmp_path / "t.sqlite")
+    con.execute("INSERT INTO systems(pwsid, name, state, county, population_served) VALUES ('NJ0906001','JC','NJ','Hudson; Bergen',1)")
+    csv = tmp_path / "cf.csv"
+    csv.write_text("fips,state,county,cf_annual," + ",".join(aware.MONTHS) + "\n"
+                   "34017,NJ,Hudson,0.3," + ",".join(["0.2"] * 6 + ["1.5"] + ["0.2"] * 5) + "\n"
+                   "34003,NJ,Bergen,-1," + ",".join(["-1"] * 12) + "\n")
+    st = aware.load(con, csv)
+    assert st["systems_matched"] == 1
+    row = con.execute("SELECT cf_max, cf_max_month FROM county_stress WHERE fips='34017'").fetchone()
+    assert row[0] == 1.5 and row[1] == 7
+    assert con.execute("SELECT cf_annual FROM county_stress WHERE fips='34003'").fetchone()[0] is None
+    con.execute("INSERT INTO capacity_obs(pwsid,facility,metric,value_mgd,as_of,source_id,retrieved_at) VALUES ('NJ0906001','__system__','firm_capacity',10,'2024','nj_deficit_surplus','x')")
+    con.execute("INSERT INTO demand_obs(pwsid,facility,metric,value_mgd,period,source_id,retrieved_at) VALUES ('NJ0906001','__system__','peak_month_avg_day',5,'2024-07','nj_deficit_surplus','x')")
+    assert con.execute("SELECT screen FROM headroom").fetchone()[0] == "2 room in plant, stressed region"

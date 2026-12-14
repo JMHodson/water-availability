@@ -23,6 +23,21 @@ Caveats worth knowing when reading `headroom.csv`:
 - **KY** peak adds each plant's own highest day; for multi-plant systems those days may not coincide, so Kentucky peak is conservative (high). Some large systems (for example Louisville Water) report no plants in WRIS and drop out.
 - **NJ** systems over capacity are deficits NJDEP itself reports.
 
+## Regional water stress (the source side)
+
+Plant headroom says whether a utility's infrastructure has room; it says nothing about whether the river or aquifer does. Each system is therefore matched to its county's **AWARE-US water stress factor** (Argonne, Lee et al. 2019), the county scarcity factor the LBNL data center water manuscript uses. 1 = U.S. average stress per liter consumed; 10 = ten times that; the scale tops out at 100. `headroom.csv` carries the annual factor and the worst month, plus a `screen` column:
+
+1. room in plant, low regional stress (worst month below 1)
+2. room in plant, stressed region
+3. tight plant (peak at or above 80% of capacity), low regional stress
+4. tight plant, stressed region
+
+`screen` is blank where the capacity figure isn't reliable (pump-only, zero, or likely data error). A worst month of 100 usually means modeled availability in a low-flow month is near zero, so read it as "seasonally very dry" rather than a precise number.
+
+New Jersey rows also carry the state **allocation limit** (withdrawal permit plus purchase contracts) and `peak_to_allocation`, a second source-side check.
+
+The factors ship as `data/aware_us_cf.csv`. Argonne's site blocks automated downloads; to update, download `AWARE_US_CF.xlsx` from https://greet.es.anl.gov/aware and run `python -m wa.collectors.aware AWARE_US_CF.xlsx`.
+
 ## How it fits together
 
 ```

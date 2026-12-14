@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS systems (
     primary_source      TEXT,                -- GW, SW, GWP, SWP, ...
     owner_type          TEXT,
     county              TEXT,
+    county_fips         TEXT,                -- matched to county_stress by state + county name
     sdwis_as_of         TEXT
 );
 
@@ -70,6 +71,24 @@ CREATE TABLE IF NOT EXISTS demand_obs (
 );
 
 -- Maps state-specific identifiers (e.g. NY DEC program IDs) to federal PWSIDs.
+-- County water stress: AWARE-US characterization factors (Argonne; Lee et al. 2019), the same
+-- county scarcity factors the LBNL data center water manuscript uses. A factor of 1 means
+-- consuming a liter there causes as much water stress as the U.S. consumption-weighted average;
+-- 10 means ten times as much; the scale tops out at 100. Monthly factors show seasonal stress.
+CREATE TABLE IF NOT EXISTS county_stress (
+    fips            TEXT PRIMARY KEY,
+    state           TEXT NOT NULL,
+    county          TEXT NOT NULL,
+    county_key      TEXT NOT NULL,           -- normalized name for matching SDWIS county names
+    cf_annual       REAL,
+    cf_max          REAL,                    -- worst month
+    cf_max_month    INTEGER,
+    cf_01 REAL, cf_02 REAL, cf_03 REAL, cf_04 REAL, cf_05 REAL, cf_06 REAL,
+    cf_07 REAL, cf_08 REAL, cf_09 REAL, cf_10 REAL, cf_11 REAL, cf_12 REAL,
+    source_id       TEXT NOT NULL REFERENCES sources(source_id)
+);
+CREATE INDEX IF NOT EXISTS county_stress_key ON county_stress(state, county_key);
+
 CREATE TABLE IF NOT EXISTS id_crosswalk (
     state           TEXT NOT NULL,
     state_id        TEXT NOT NULL,
@@ -152,6 +171,20 @@ SELECT s.pwsid, s.name, s.state, s.county, s.population_served, s.primary_source
        ROUND(a.allocation_annual_mgd, 3) AS allocation_annual_mgd,
        CASE WHEN p.metric = 'peak_month_avg_day'
             THEN ROUND(p.peak_mgd / NULLIF(a.allocation_monthly_mgd, 0), 3) END AS peak_to_allocation,
+       -- Regional side: county water stress (AWARE-US; 1 = U.S. average, higher = more stressed)
+       s.county_fips,
+       ROUND(w.cf_annual, 3) AS county_stress_annual,
+       ROUND(w.cf_max, 3) AS county_stress_worst_month,
+       w.cf_max_month AS county_stress_worst_month_no,
+       CASE
+         WHEN w.cf_max IS NULL THEN NULL
+         WHEN NOT (c.capacity_mgd > 0) OR c.metric = 'source_capacity'
+              OR (p.peak_mgd > 3 * c.capacity_mgd) THEN NULL
+         WHEN p.peak_mgd / c.capacity_mgd < 0.8 AND w.cf_max < 1 THEN '1 room in plant, low regional stress'
+         WHEN p.peak_mgd / c.capacity_mgd < 0.8 THEN '2 room in plant, stressed region'
+         WHEN w.cf_max < 1 THEN '3 tight plant, low regional stress'
+         ELSE '4 tight plant, stressed region'
+       END AS screen,
        CASE
          WHEN COALESCE(c.capacity_mgd, 0) = 0 THEN
            'zero capacity listed: system likely buys all its water; ratio not meaningful'
@@ -171,6 +204,7 @@ SELECT s.pwsid, s.name, s.state, s.county, s.population_served, s.primary_source
 FROM systems s
 JOIN system_capacity c ON c.pwsid = s.pwsid
 JOIN system_peak p ON p.pwsid = s.pwsid
+LEFT JOIN county_stress w ON w.fips = s.county_fips
 LEFT JOIN (
     SELECT pwsid,
            MAX(CASE WHEN metric = 'allocation_monthly' THEN value_mgd END) AS allocation_monthly_mgd,
