@@ -19,9 +19,9 @@ from pathlib import Path
 import pandas as pd
 
 from . import db
-from .collectors import aware, ca, indiana, ky, nc, nj, ny, pa, sdwis
+from .collectors import aware, ca, indiana, ky, nc, nj, ny, pa, sdwis, vt
 
-PILOT = ["NJ", "NC", "NY", "CA", "KY", "IN", "PA"]
+PILOT = ["NJ", "NC", "NY", "CA", "KY", "IN", "PA", "VT"]
 
 
 def coverage(con) -> pd.DataFrame:
@@ -92,7 +92,8 @@ def main(argv=None):
         print("NY:", ny.run(con, refresh=a.refresh))
         for name, fn in (("KY", lambda: ky.run(con, refresh=a.refresh, limit=a.limit)),
                          ("IN", lambda: indiana.run(con, refresh=a.refresh)),
-                         ("PA", lambda: pa.run(con, year=a.nc_year, refresh=a.refresh))):
+                         ("PA", lambda: pa.run(con, year=a.nc_year, refresh=a.refresh)),
+                         ("VT", lambda: vt.run(con, refresh=a.refresh))):
             try:
                 print(f"{name}:", fn())
             except Exception as e:  # a new collector failing should not lose the rest of the run

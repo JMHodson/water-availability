@@ -13,6 +13,7 @@ It grew out of an LBNL working paper on data center water use. That paper found 
 | KY | KIA WRIS Portal system pages | Design capacity per treatment plant | Max day (sum of each plant's highest day) | Direct |
 | IN | DNR Significant Water Withdrawal Facility data | Source capacity only (sum of well/intake pumps) | Average day of peak month | Fuzzy name + county crosswalk |
 | PA | DEP Water Use Data System, "Water Use by Water Supplier" | None in bulk (records request needed) | Peak day | Direct |
+| VT | ANR Public Water Sources open data | Permitted yield per source (only where every active source has one) | None published (records request drafted) | Direct |
 | NY | DEC water withdrawals open data | Not in this table (in per-facility PDFs) | Max-day withdrawal | Fuzzy name + county crosswalk |
 | CA | SWRCB eAR flat files | Not yet | Max day | Direct; **column mapping must be confirmed per year** |
 

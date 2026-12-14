@@ -222,3 +222,17 @@ def test_county_stress_match_and_screen(tmp_path):
     con.execute("INSERT INTO capacity_obs(pwsid,facility,metric,value_mgd,as_of,source_id,retrieved_at) VALUES ('NJ0906001','__system__','firm_capacity',10,'2024','nj_deficit_surplus','x')")
     con.execute("INSERT INTO demand_obs(pwsid,facility,metric,value_mgd,period,source_id,retrieved_at) VALUES ('NJ0906001','__system__','peak_month_avg_day',5,'2024-07','nj_deficit_surplus','x')")
     assert con.execute("SELECT screen FROM headroom").fetchone()[0] == "2 room in plant, stressed region"
+
+
+def test_vt_yields_only_when_complete():
+    from wa.collectors import vt
+    assert vt.parse_yield("400 GPM") == pytest.approx(0.576)
+    assert vt.parse_yield("1,440 GPD") == pytest.approx(0.00144)
+    assert vt.parse_yield(None) is None
+    hdr = "WSID,SystemName,SystemType,SystemStatus,FacilityName,FacilityID,FacilityStatus,Availability,PermittedYield\n"
+    rows = ("VT0005004,MIDDLEBURY,C   ,A,WELL 3,WL003,A,P,400 GPM\n"
+            "VT0005004,MIDDLEBURY,C   ,A,WELL 1,WL001,I,E,\n"
+            "VT0005254,BARRE,C   ,A,DIX,IN001,A,P,2300 GPM\n"
+            "VT0005254,BARRE,C   ,A,ORANGE,IN002,A,P,\n")
+    d = vt.load(hdr + rows)
+    assert set(d.WSID) == {"VT0005004", "VT0005254"} and len(d) == 3
