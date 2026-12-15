@@ -44,7 +44,7 @@ Method codes: **A** bulk download · **B** per-system page scrape · **C** PDF e
 | **NY** | Source capacity in PDFs | Max day | A, B | Annual | Low | [DEC open data](https://catalog.data.gov/dataset/water-withdrawals-by-facility-beginning-2009) — **pilot** |
 | **NC** | Permitted, per plant | Max day | B, D | Annual | Low | [LWSP](https://www.ncwater.org/wudc/app/lwsp/search.php) — **pilot** |
 | ND | Permits/records | Records request | E | Annual | High | [DEQ](https://deq.nd.gov/MF/DWP) |
-| OH | Permits/records (approved capacity) | Records request | E | Annual | High | [Ohio EPA](https://dam.assets.ohio.gov/image/upload/epa.ohio.gov/Portals/28/documents/engineering/ApprovedCapacity.pdf) |
+| OH | Permits/records (approved capacity; the linked PDF is 2010 design guidance, not a list) | Records request | E | Annual | High | [Ohio EPA](https://dam.assets.ohio.gov/image/upload/epa.ohio.gov/Portals/28/documents/engineering/ApprovedCapacity.pdf) |
 | OK | Permits/records | Records request | E | Annual | High | [OWRB](https://www.oklahoma.gov/owrb/data-and-maps/interactive-maps.html) |
 | OR | Check fields | Records request | A, B, E | Quarterly | Medium | [OHA Data Online](https://yourwater.oregon.gov/search.php) |
 | PA | Permits/records | Daily (surface water) | A, E | Monthly | Medium | [DEP water reports](https://www.pa.gov/agencies/dep/data-and-tools/reports/water-reports.html) |
@@ -58,7 +58,7 @@ Method codes: **A** bulk download · **B** per-system page scrape · **C** PDF e
 | VA | Permits/records (permitted capacity) | Records request | E | Annual | High | [VDH](https://vdh.virginia.gov/drinking-water/?p=121) |
 | WA | Approved connections, bulk | Records request | A, E | Annual | Low | [DOH downloads](https://doh.wa.gov/data-statistical-reports/environmental-health/drinking-water-system-data/data-download) |
 | WV | Permits/records | Monthly volumes | D, E | Annual | Medium | [WVDEP](https://dep.wv.gov/WWE/wateruse) |
-| WI | Check fields | Check fields | A | Annual | Low | [PSC](https://apps.psc.wi.gov/ARS/WEGSqueries/default.aspx) |
+| WI | Rated capacity per treatment plant (MGD, W-20) and well yield (W-16) | Max day pumpage (W-14) | A, C | Annual | Low | [PSC](https://apps.psc.wi.gov/ARS/WEGSqueries/default.aspx) (fields confirmed in Madison's 2019 annual report) |
 | WY | Permits/records | Records request | E | Annual | High | [EPA R8](https://www.epa.gov/node/15659) |
 
 ## Suggested order after the pilot
