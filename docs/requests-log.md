@@ -18,6 +18,6 @@ Picked by data center pipeline (dcmap.us, Dec 2026: PA 27 GW, GA 24, AZ 19, OH 1
 |---|---|---|---|---|---|---|
 | GA | EPD Watershed Protection Branch, Drinking Water Program | Portal: gaepd.justfoia.com (no email accepted) | | 3 business days | drafted | docs/requests/georgia.md; also asks for withdrawal-permit limits |
 | OH | Ohio EPA Division of Drinking and Ground Waters | richard.bouder@epa.ohio.gov (confirm first) | | reasonable time (no fixed deadline) | drafted | docs/requests/ohio.md |
-| AZ | ADEQ Drinking Water Section | Portal: azdeq.gov/GovQA | | prompt (no fixed deadline) | drafted | docs/requests/arizona.md; ADEQ reports a backlog |
+| AZ | ADEQ Drinking Water Section | Portal: azdeq.gov/GovQA (azdeq.govqa.us) | 2026-12-15 | prompt (no fixed deadline) | submitted, awaiting reply (ref R000130-121526) | docs/requests/arizona.md; ADEQ reports a backlog. Portal fields: Division = Water; Type = Permits + Other/Miscellaneous; Site = "Statewide, Arizona"; dates left blank |
 | IL | Illinois EPA Division of Public Water Supplies | Web form: webapps.illinois.gov/EPA/FOIARequest | | 5 working days (+5) if non-commercial | drafted | docs/requests/illinois.md |
 | PA | DEP Bureau of Safe Drinking Water | EP-DEP-RTK@pa.gov | | 5 business days (+30) | drafted | docs/requests/pennsylvania.md; capacity and allocations only (peak day already from WUDS) |
