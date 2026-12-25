@@ -2,6 +2,8 @@ name: collect
 
 # Runs the pilot collectors on GitHub's servers (which can reach state websites)
 # and attaches the database and CSV exports to the run as downloadable artifacts.
+# Full runs (no limit) also commit headroom.csv and coverage.csv to results/,
+# so the latest table can be read straight from the repo.
 on:
   workflow_dispatch:
     inputs:
@@ -18,8 +20,11 @@ jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 300
+    permissions:
+      contents: write   # lets the last step commit results/
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }   # full history, so the rebase before pushing results/ works
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -e ".[dev]"
@@ -38,3 +43,21 @@ jobs:
             water_availability.sqlite
             out/
           retention-days: 90
+      # A quick test run (limit set) would overwrite the full table with a
+      # partial one, so only full and scheduled runs save the CSVs.
+      - name: Save CSVs to results/
+        if: ${{ !github.event.inputs.limit }}
+        run: |
+          mkdir -p results
+          cp out/headroom.csv out/coverage.csv results/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results/headroom.csv results/coverage.csv
+          if git diff --cached --quiet; then
+            echo "Results unchanged; nothing to commit."
+            exit 0
+          fi
+          git commit -m "Results: collect run ${{ github.run_number }}"
+          # A full run takes about two hours; pick up anything pushed meanwhile.
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"

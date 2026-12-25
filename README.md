@@ -58,7 +58,7 @@ Metrics are kept distinct because they are not interchangeable:
 
 ## Running it
 
-**On GitHub (recommended).** Go to Actions → collect → Run workflow. GitHub's servers can reach the state websites. The run attaches `water_availability.sqlite` and `out/headroom.csv` / `out/coverage.csv` as an artifact. It also runs quarterly on its own. Set a repository variable `WA_USER_AGENT` with a contact email so state webmasters can reach you.
+**On GitHub (recommended).** Go to Actions → collect → Run workflow. GitHub's servers can reach the state websites. The run attaches `water_availability.sqlite` and `out/headroom.csv` / `out/coverage.csv` as an artifact. Full runs (limit left blank, and the quarterly runs) also commit the two CSVs to `results/`, so the latest table is always in the repo; quick test runs with a limit don't touch `results/`. It also runs quarterly on its own. Set a repository variable `WA_USER_AGENT` with a contact email so state webmasters can reach you.
 
 **Locally.**
 ```bash
