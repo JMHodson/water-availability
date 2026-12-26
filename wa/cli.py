@@ -87,16 +87,18 @@ def main(argv=None):
         print("CA:", ca.run(con, path=a.path, year=a.year, mapping=json.loads(Path(a.mapping).read_text())))
     elif a.cmd == "pilot":
         print("systems:", sdwis.run(con, states=PILOT, refresh=a.refresh))
-        print("NJ:", nj.run(con, refresh=a.refresh, limit=a.limit))
-        print("NC:", nc.run(con, year=a.nc_year, refresh=a.refresh, limit=a.limit))
-        print("NY:", ny.run(con, refresh=a.refresh))
-        for name, fn in (("KY", lambda: ky.run(con, refresh=a.refresh, limit=a.limit)),
+        # One state's site going down (NY's dataset returned 410 Gone in Dec 2026)
+        # should not lose a two-hour run, so every state collector is guarded.
+        for name, fn in (("NJ", lambda: nj.run(con, refresh=a.refresh, limit=a.limit)),
+                         ("NC", lambda: nc.run(con, year=a.nc_year, refresh=a.refresh, limit=a.limit)),
+                         ("NY", lambda: ny.run(con, refresh=a.refresh)),
+                         ("KY", lambda: ky.run(con, refresh=a.refresh, limit=a.limit)),
                          ("IN", lambda: indiana.run(con, refresh=a.refresh)),
                          ("PA", lambda: pa.run(con, year=a.nc_year, refresh=a.refresh)),
                          ("VT", lambda: vt.run(con, refresh=a.refresh))):
             try:
                 print(f"{name}:", fn())
-            except Exception as e:  # a new collector failing should not lose the rest of the run
+            except Exception as e:
                 print(f"{name}: FAILED {type(e).__name__}: {e}")
         print("AWARE:", aware.load(con))
         print(coverage(con).to_string(index=False))
